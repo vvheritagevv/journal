@@ -2,6 +2,9 @@ README.md
 pyproject.toml
 src/journal/__init__.py
 src/journal/cli.py
+src/journal/config.py
+src/journal/editor.py
+src/journal/entries.py
 src/journal.egg-info/PKG-INFO
 src/journal.egg-info/SOURCES.txt
 src/journal.egg-info/dependency_links.txt
