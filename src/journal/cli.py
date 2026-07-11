@@ -3,7 +3,7 @@ import argparse
 from journal.config import ENTRIES_DIR, TEMPLATE_FILE
 from journal.entries import create_entry
 from journal.editor import open_editor
-from journal.listing import find_entries, display_entries
+from journal.listing import get_entries, display_entries
 
 def new_entry():
     entry = create_entry(
@@ -15,7 +15,7 @@ def new_entry():
     open_editor(entry)
 
 def list_entries():
-    entries = find_entries(ENTRIES_DIR)
+    entries = get_entries(ENTRIES_DIR)
     display_entries(entries)
 
 def main():
