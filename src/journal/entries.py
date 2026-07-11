@@ -1,7 +1,7 @@
 from datetime import datetime 
 from pathlib import Path
 
-def create_entry(base_path: Path, template_path: Path) -> Path:
+def create_entry(base_path: Path, template_path: Path, title: str |None = None,) -> Path:
     now = datetime.now()
     
     entry_dir = (
@@ -16,11 +16,13 @@ def create_entry(base_path: Path, template_path: Path) -> Path:
 
     entry_file = entry_dir / f"{now.strftime('%H%M%S')}.md"
 
+
     template = template_path.read_text()
 
     content = template.format(
         date=now.strftime("%Y-%m-%d"),
         time=now.strftime("%H:%M"),
+        title=title or "Title"
     )
 
     entry_file.write_text(content)

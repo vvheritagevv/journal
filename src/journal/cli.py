@@ -5,11 +5,13 @@ from journal.entries import create_entry
 from journal.editor import open_editor
 from journal.listing import get_entries, display_entries
 from journal.search import search_entries
+from journal.selection import select_entry
 
-def new_entry():
+def new_entry(title=None):
     entry = create_entry(
         ENTRIES_DIR,
         TEMPLATE_FILE,
+        title,
     )
 
     print(f"Created: {entry}")
@@ -28,19 +30,10 @@ def open_entry():
 
     display_entries(entries)
 
-    choice = input("\nSelect entry: ")
+    entry = select_entry(entries)
 
-    try:
-        index = int(choice) - 1
-    except ValueError:
-        print("Please enter a number.")
-        return
-
-    if index < 0 or index >= len(entries):
-        print("Invalid selection.")
-        return
-
-    open_editor(entries[index].path)
+    if entry:
+        open_editor(entry.path)
 
 def search(term):
 
@@ -54,6 +47,10 @@ def search(term):
         return
 
     display_entries(results)
+    entry = select_entry(results)
+
+    if entry:
+        open_editor(entry.path)
 
 def main():
     parser = argparse.ArgumentParser(
@@ -65,10 +62,18 @@ def main():
         dest="command"
     )
 
-    subparsers.add_parser(
-        "new",
-        help="Create a new journal entry",
-    )
+    new_parser = subparsers.add_parser(
+            "new",
+            help="Create a new journal entry",
+            )
+
+    new_parser.add_argument(
+            "title",
+            nargs="?",
+            default=None,
+            help="Optional journal title",
+            )
+
     subparsers.add_parser(
         "list",
         help="List journal entries",
@@ -91,7 +96,7 @@ def main():
     args = parser.parse_args()
 
     if args.command == "new":
-        new_entry()
+        new_entry(args.title)
     
     elif args.command == "list":
         list_entries()

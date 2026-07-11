@@ -6,7 +6,7 @@ tags:
 ---
 
 
-# Untitled
+# {title} 
 
 ## Thoughts
 
