@@ -2,6 +2,8 @@ from pathlib import Path
 
 from journal.models import JournalEntry
 from journal.markdown import get_title
+from journal.metadata import get_tags
+
 
 def find_entries(entries_dir: Path) -> list[Path]:
     return sorted(
@@ -53,11 +55,20 @@ def display_entries(entries: list[JournalEntry]) -> None:
     print("=" * 15)
     print()
 
+
+
     for index, entry in enumerate(entries, start=1):
+
+        tags = get_tags(entry.path)
+
+        tag_text = ""
+        if tags:
+            tag_text = " [" + ", ".join(tags) +"]"
 
         print(
             f"{index:>2}. "
             f"{entry.date} "
             f"{entry.time}  "
             f"{entry.title}"
+            f"{tag_text}"
         )
