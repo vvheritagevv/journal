@@ -18,6 +18,29 @@ def list_entries():
     entries = get_entries(ENTRIES_DIR)
     display_entries(entries)
 
+def open_entry():
+    entries = get_entries(ENTRIES_DIR)
+
+    if not entries:
+        print("No journal entries found.")
+        return
+
+    display_entries(entries)
+
+    choice = input("\nSelect entry: ")
+
+    try:
+        index = int(choice) - 1
+    except ValueError:
+        print("Please enter a number.")
+        return
+
+    if index < 0 or index >= len(entries):
+        print("Invalid selection.")
+        return
+
+    open_editor(entries[index].path)
+
 def main():
     parser = argparse.ArgumentParser(
         prog="journal",
@@ -33,8 +56,12 @@ def main():
         help="Create a new journal entry",
     )
     subparsers.add_parser(
-            "list",
-            help="List journal entries",
+        "list",
+        help="List journal entries",
+    )
+    subparsers.add_parser(
+            "open",
+            help="Open a journal entry",
             )
 
     args = parser.parse_args()
@@ -44,6 +71,9 @@ def main():
     
     elif args.command == "list":
         list_entries()
+
+    elif args.command == "open":
+        open_entry()
 
     else:
         parser.print_help()
