@@ -4,6 +4,7 @@ from journal.config import ENTRIES_DIR, TEMPLATE_FILE
 from journal.entries import create_entry
 from journal.editor import open_editor
 from journal.listing import get_entries, display_entries
+from journal.search import search_entries
 
 def new_entry():
     entry = create_entry(
@@ -41,6 +42,19 @@ def open_entry():
 
     open_editor(entries[index].path)
 
+def search(term):
+
+
+    entries = get_entries(ENTRIES_DIR)
+
+    results = search_entries(entries, term)
+
+    if not results:
+        print("No matches found.")
+        return
+
+    display_entries(results)
+
 def main():
     parser = argparse.ArgumentParser(
         prog="journal",
@@ -63,6 +77,16 @@ def main():
             "open",
             help="Open a journal entry",
             )
+    search_parser = subparsers.add_parser(
+        "search",
+        help="Search journal entries",
+    )
+
+    search_parser.add_argument(
+        "term",
+        help="Search term",
+    )
+
 
     args = parser.parse_args()
 
@@ -74,6 +98,8 @@ def main():
 
     elif args.command == "open":
         open_entry()
+    elif args.command == "search":
+        search(args.term)
 
     else:
         parser.print_help()
