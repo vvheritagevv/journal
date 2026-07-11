@@ -3,7 +3,7 @@ import argparse
 from journal.config import ENTRIES_DIR, TEMPLATE_FILE
 from journal.entries import create_entry
 from journal.editor import open_editor
-
+from journal.listing import find_entries, display_entries
 
 def new_entry():
     entry = create_entry(
@@ -14,6 +14,9 @@ def new_entry():
     print(f"Created: {entry}")
     open_editor(entry)
 
+def list_entries():
+    entries = find_entries(ENTRIES_DIR)
+    display_entries(entries)
 
 def main():
     parser = argparse.ArgumentParser(
@@ -29,11 +32,19 @@ def main():
         "new",
         help="Create a new journal entry",
     )
+    subparsers.add_parser(
+            "list",
+            help="List journal entries",
+            )
 
     args = parser.parse_args()
 
     if args.command == "new":
         new_entry()
+    
+    elif args.command == "list":
+        list_entries()
+
     else:
         parser.print_help()
 

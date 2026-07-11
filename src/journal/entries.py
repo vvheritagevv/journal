@@ -14,7 +14,7 @@ def create_entry(base_path: Path, template_path: Path) -> Path:
 
     entry_dir.mkdir(parents=True, exist_ok=True)
 
-    entry_file = entry_dir / f"{now.strftime('%H%M')}.md"
+    entry_file = entry_dir / f"{now.strftime('%H%M%S')}.md"
 
     template = template_path.read_text()
 
