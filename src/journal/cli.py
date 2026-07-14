@@ -1,6 +1,10 @@
 import argparse
 
-from journal.config import ENTRIES_DIR, TEMPLATE_FILE
+from journal.config import (
+        ENTRIES_DIR, 
+        TEMPLATE_FILE,
+        FREEWRITE_TEMPLATE_FILE,
+        )
 from journal.entries import create_entry
 from journal.editor import open_editor
 from journal.listing import get_entries, display_entries
@@ -52,6 +56,15 @@ def search(term):
     if entry:
         open_editor(entry.path)
 
+def freewrite():
+    entry = create_entry(
+            ENTRIES_DIR,
+            FREEWRITE_TEMPLATE_FILE,
+            "Freewriting",
+            )
+    print(f"Created: {entry}")
+    open_editor(entry)
+
 def main():
     parser = argparse.ArgumentParser(
         prog="journal",
@@ -79,6 +92,10 @@ def main():
         help="List journal entries",
     )
     subparsers.add_parser(
+            "freewrite",
+            help="Create a free writing entry"
+            )
+    subparsers.add_parser(
             "open",
             help="Open a journal entry",
             )
@@ -100,7 +117,8 @@ def main():
     
     elif args.command == "list":
         list_entries()
-
+    elif args.command == "freewrite":
+        freewrite()
     elif args.command == "open":
         open_entry()
     elif args.command == "search":
