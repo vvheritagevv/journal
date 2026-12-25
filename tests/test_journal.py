@@ -5,11 +5,19 @@ from unittest import mock
 
 from journal import storage
 from journal.config import FREEWRITE_TEMPLATE_FILE, TEMPLATE_FILE
-from journal.entries import create_entry
+from journal.entries import create_entry, find_today
 from journal.listing import parse_entry
-from journal.markdown import get_title
+from journal.markdown import display_title, get_snippet, get_title
+from journal.listing import filter_by_journal, format_entry
+from journal.cli import build_parser
 from journal.metadata import get_tags
 from journal.search import search_entries
+from journal import selection
+from journal.listing import display_entries
+import io
+import subprocess
+from contextlib import redirect_stdout
+from datetime import datetime
 
 SAMPLE = """---
 date: 2026-01-02
@@ -37,6 +45,35 @@ class ParsingTests(unittest.TestCase):
 
     def test_missing_title(self):
         self.assertEqual(get_title("no heading"), "Untitled")
+
+    def test_snippet_skips_front_matter_headings_and_placeholders(self):
+        text = "---\ntags:\n  -\n---\n\n# Freewriting\n\n## Thoughts\n- []\n\ncouldn't sleep again\n"
+        self.assertEqual(get_snippet(text), "couldn't sleep again")
+
+    def test_snippet_truncates_at_word_boundary(self):
+        text = "# Freewriting\n\n" + "word " * 30
+        snippet = get_snippet(text, length=20)
+        self.assertTrue(snippet.endswith("…"))
+        self.assertLessEqual(len(snippet), 21)
+        self.assertNotIn("wor…", snippet)
+
+    def test_display_title_uses_snippet_only_for_placeholders(self):
+        self.assertEqual(display_title("# Freewriting\n\nhello there\n"), "hello there")
+        self.assertEqual(display_title("# Title\n\nhello there\n"), "hello there")
+        self.assertEqual(display_title("# Job hunt\n\nhello there\n"), "Job hunt")
+        self.assertEqual(display_title("# Freewriting\n\n"), "Freewriting")
+
+
+class CliParsingTests(unittest.TestCase):
+    def test_fw_alias_topic_and_tags(self):
+        args = build_parser().parse_args(["fw", "job hunt", "-t", "career", "-t", "anxiety"])
+        self.assertEqual((args.topic, args.tag), ("job hunt", ["career", "anxiety"]))
+
+    def test_type_filters(self):
+        parser = build_parser()
+        self.assertEqual(parser.parse_args(["list", "-f"]).type, "freewrite")
+        self.assertEqual(parser.parse_args(["open", "--type", "daily"]).type, "daily")
+        self.assertIsNone(parser.parse_args(["search", "x"]).type)
 
 
 class EntryTests(unittest.TestCase):
@@ -97,6 +134,64 @@ class EntryTests(unittest.TestCase):
         entry = parse_entry(self.write("daily/2026/01/02/093000.md"))
         self.assertEqual(search_entries([entry], "BODY"), [entry])
         self.assertEqual(search_entries([entry], "nope"), [])
+
+    def test_freewrite_with_topic_and_tags(self):
+        path, line = create_entry(self.root, FREEWRITE_TEMPLATE_FILE, "job hunt", ["career", "self-care"])
+        text = path.read_text()
+        self.assertEqual(get_tags(text), ["career", "self-care"])
+        self.assertEqual(get_title(text), "job hunt")
+        self.assertEqual(text.splitlines()[line - 1], "")
+
+    def test_freewrite_without_tags_has_placeholder(self):
+        path, _ = create_entry(self.root, FREEWRITE_TEMPLATE_FILE, "Freewriting")
+        self.assertIn("tags:\n  -\n---", path.read_text())
+
+    def test_journal_type_label_and_filter(self):
+        daily = parse_entry(self.write("daily/2026/01/02/010000.md"))
+        fw = parse_entry(self.write("freewrite/2026/01/02/020000.md", "# Freewriting\n\nrambling thoughts\n"))
+        self.assertEqual((daily.journal, fw.journal), ("daily", "freewrite"))
+        self.assertIn("  fw     rambling thoughts", format_entry(fw))
+        self.assertEqual(filter_by_journal([daily, fw], "fw"), [fw])
+        self.assertEqual(filter_by_journal([daily, fw], "freewrite"), [fw])
+        self.assertEqual(filter_by_journal([daily, fw], None), [daily, fw])
+
+    def test_find_today_returns_latest_or_none(self):
+        now = datetime(2026, 1, 2, 12, 0, 0)
+        self.assertIsNone(find_today(self.root, now))
+        self.write("2026/01/02/080000.md")
+        latest = self.write("2026/01/02/080000-2.md")
+        self.write("2026/01/01/230000.md")
+        self.assertEqual(find_today(self.root, now), latest)
+
+    def test_display_limit(self):
+        entries = [parse_entry(self.write(f"daily/2026/01/02/0{i}0000.md")) for i in range(5)]
+        out = io.StringIO()
+        with redirect_stdout(out):
+            display_entries(entries, limit=2)
+        text = out.getvalue()
+        self.assertIn(" 2. ", text)
+        self.assertNotIn(" 3. ", text)
+        self.assertIn("Showing 2 of 5", text)
+
+    def test_fzf_select_maps_line_back_to_entry(self):
+        a = parse_entry(self.write("daily/2026/01/02/010000.md"))
+        b = parse_entry(self.write("daily/2026/01/02/020000.md"))
+        done = subprocess.CompletedProcess([], 0, stdout=f"{b.path}\tsomething\n")
+        with mock.patch("journal.selection.subprocess.run", return_value=done) as run:
+            self.assertIs(selection.fzf_select([a, b]), b)
+        self.assertIn(f"{a.path}\t", run.call_args.kwargs["input"])
+
+    def test_fzf_cancel_returns_none(self):
+        a = parse_entry(self.write("daily/2026/01/02/010000.md"))
+        cancelled = subprocess.CompletedProcess([], 130, stdout="")
+        with mock.patch("journal.selection.subprocess.run", return_value=cancelled):
+            self.assertIsNone(selection.fzf_select([a]))
+
+    def test_pick_entry_falls_back_without_fzf(self):
+        a = parse_entry(self.write("daily/2026/01/02/010000.md"))
+        with mock.patch("journal.selection.shutil.which", return_value=None), \
+             mock.patch("builtins.input", return_value="1"), redirect_stdout(io.StringIO()):
+            self.assertIs(selection.pick_entry([a]), a)
 
 
 if __name__ == "__main__":

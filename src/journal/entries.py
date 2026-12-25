@@ -9,6 +9,7 @@ def create_entry(
     base_path: Path,
     template_path: Path | Traversable,
     title: str | None = None,
+    tags: list[str] | None = None,
 ) -> tuple[Path, int | None]:
     """Create an entry from a template.
 
@@ -24,6 +25,7 @@ def create_entry(
         date=now.strftime("%Y-%m-%d"),
         time=now.strftime("%H:%M"),
         title=title or "Title",
+        tags=format_tags(tags),
     )
 
     # Strip the cursor marker before writing, instead of rewriting the file later.
@@ -40,6 +42,13 @@ def create_entry(
     return entry_file, cursor_line
 
 
+def format_tags(tags: list[str] | None) -> str:
+    """Render tags as front-matter list items (a bare "-" placeholder if none)."""
+    if not tags:
+        return "  -"
+    return "\n".join(f"  - {tag}" for tag in tags)
+
+
 def _write_new(entry_dir: Path, stem: str, content: str) -> Path:
     """Write to HHMMSS.md, or HHMMSS-2.md, -3, ... if that name is taken.
 
@@ -54,3 +63,13 @@ def _write_new(entry_dir: Path, stem: str, content: str) -> Path:
         except FileExistsError:
             n += 1
             candidate = entry_dir / f"{stem}-{n}.md"
+
+
+def find_today(base_path: Path, now: datetime | None = None) -> Path | None:
+    """Return the most recent entry created today under base_path, if any."""
+    now = now or datetime.now()
+    day_dir = base_path / str(now.year) / f"{now.month:02d}" / f"{now.day:02d}"
+    if not day_dir.is_dir():
+        return None
+    # Stems are HHMMSS (or HHMMSS-N), so the lexical max is the latest.
+    return max(day_dir.glob("*.md"), key=lambda p: p.stem, default=None)
