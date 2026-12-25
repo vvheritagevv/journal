@@ -1,131 +1,83 @@
 import argparse
+from pathlib import Path
 
 from journal.config import (
-        ENTRIES_DIR, 
-        TEMPLATE_FILE,
-        FREEWRITE_TEMPLATE_FILE,
-        )
-from journal.entries import create_entry
+    FREEWRITE_TEMPLATE_FILE,
+    TEMPLATE_FILE,
+    get_entries_dir,
+)
 from journal.editor import open_editor
-from journal.listing import get_entries, display_entries
+from journal.entries import create_entry
+from journal.listing import display_entries
+from journal.models import JournalEntry
 from journal.search import search_entries
 from journal.selection import select_entry
+from journal.storage import get_all_entries
 
-def new_entry(title=None):
-    entry = create_entry(
-        ENTRIES_DIR,
-        TEMPLATE_FILE,
-        title,
-    )
 
+def _create_and_open(journal_type: str, template: Path, title: str | None) -> None:
+    entry, cursor_line = create_entry(get_entries_dir(journal_type), template, title)
     print(f"Created: {entry}")
-    open_editor(entry)
+    open_editor(entry, cursor_line)
 
-def list_entries():
-    entries = get_entries(ENTRIES_DIR)
+
+def _pick_and_open(entries: list[JournalEntry]) -> None:
     display_entries(entries)
-
-def open_entry():
-    entries = get_entries(ENTRIES_DIR)
-
-    if not entries:
-        print("No journal entries found.")
-        return
-
-    display_entries(entries)
-
     entry = select_entry(entries)
-
     if entry:
         open_editor(entry.path)
 
-def search(term):
+
+def new_entry(args) -> None:
+    _create_and_open("daily", TEMPLATE_FILE, args.title)
 
 
-    entries = get_entries(ENTRIES_DIR)
+def freewrite(args) -> None:
+    _create_and_open("freewrite", FREEWRITE_TEMPLATE_FILE, "Freewriting")
 
-    results = search_entries(entries, term)
 
+def list_entries(args) -> None:
+    display_entries(get_all_entries())
+
+
+def open_entry(args) -> None:
+    _pick_and_open(get_all_entries())
+
+
+def search(args) -> None:
+    results = search_entries(get_all_entries(), args.term)
     if not results:
         print("No matches found.")
         return
+    _pick_and_open(results)
 
-    display_entries(results)
-    entry = select_entry(results)
 
-    if entry:
-        open_editor(entry.path)
-
-def freewrite():
-    entry = create_entry(
-            ENTRIES_DIR,
-            FREEWRITE_TEMPLATE_FILE,
-            "Freewriting",
-            )
-    print(f"Created: {entry}")
-    open_editor(entry)
-
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(
         prog="journal",
         description="Personal Markdown journal",
     )
+    subparsers = parser.add_subparsers(dest="command")
 
-    subparsers = parser.add_subparsers(
-        dest="command"
-    )
+    new_parser = subparsers.add_parser("new", help="Create a new journal entry")
+    new_parser.add_argument("title", nargs="?", default=None, help="Optional journal title")
+    new_parser.set_defaults(func=new_entry)
 
-    new_parser = subparsers.add_parser(
-            "new",
-            help="Create a new journal entry",
-            )
+    subparsers.add_parser("list", help="List journal entries").set_defaults(func=list_entries)
+    subparsers.add_parser("freewrite", help="Create a free writing entry").set_defaults(func=freewrite)
+    subparsers.add_parser("open", help="Open a journal entry").set_defaults(func=open_entry)
 
-    new_parser.add_argument(
-            "title",
-            nargs="?",
-            default=None,
-            help="Optional journal title",
-            )
-
-    subparsers.add_parser(
-        "list",
-        help="List journal entries",
-    )
-    subparsers.add_parser(
-            "freewrite",
-            help="Create a free writing entry"
-            )
-    subparsers.add_parser(
-            "open",
-            help="Open a journal entry",
-            )
-    search_parser = subparsers.add_parser(
-        "search",
-        help="Search journal entries",
-    )
-
-    search_parser.add_argument(
-        "term",
-        help="Search term",
-    )
-
+    search_parser = subparsers.add_parser("search", help="Search journal entries")
+    search_parser.add_argument("term", help="Search term")
+    search_parser.set_defaults(func=search)
 
     args = parser.parse_args()
 
-    if args.command == "new":
-        new_entry(args.title)
-    
-    elif args.command == "list":
-        list_entries()
-    elif args.command == "freewrite":
-        freewrite()
-    elif args.command == "open":
-        open_entry()
-    elif args.command == "search":
-        search(args.term)
-
+    if hasattr(args, "func"):
+        args.func(args)
     else:
         parser.print_help()
+
 
 if __name__ == "__main__":
     main()

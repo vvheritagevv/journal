@@ -1,23 +1,21 @@
-from pathlib import Path
-
-
-def get_tags(path: Path) -> list[str]:
+def get_tags(text: str) -> list[str]:
+    """Return the items of the front-matter ``tags:`` list."""
     tags = []
-
     in_tags = False
 
-    for line in path.read_text().splitlines():
+    for line in text.splitlines():
+        stripped = line.strip()
 
-        if line.strip() == "tags:":
+        if stripped == "tags:":
             in_tags = True
             continue
 
         if in_tags:
-            if not line.startswith("  -"):
+            # "- item" or a bare "-" placeholder; anything else (incl. "---") ends the list.
+            if stripped != "-" and not stripped.startswith("- "):
                 break
 
-            tag = line.replace("-", "").strip()
-
+            tag = stripped[1:].strip()
             if tag:
                 tags.append(tag)
 

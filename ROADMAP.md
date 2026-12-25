@@ -2,10 +2,10 @@
 
 ## High Priority
 
-- [ ] Add freewriting template
+- [x] Add freewriting template
 - [ ] Add configurable default template
 - [ ] Limit journal list output to most recent 10 entries
-- [ ] Add cursor placement support in templates
+- [x] Add cursor placement support in templates
 
 ## Medium Priority
 

@@ -2,7 +2,11 @@ def select_entry(entries):
     if not entries:
         return None
 
-    choice = input("\nSelect entry: ")
+    try:
+        choice = input("\nSelect entry: ")
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return None
 
     try:
         index = int(choice) - 1

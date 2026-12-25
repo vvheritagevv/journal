@@ -1,50 +1,33 @@
 from pathlib import Path
 
-from journal.models import JournalEntry
 from journal.markdown import get_title
 from journal.metadata import get_tags
+from journal.models import JournalEntry
 
 
 def find_entries(entries_dir: Path) -> list[Path]:
-    return sorted(
-        entries_dir.rglob("*.md"),
-        reverse=True,
-    )
+    return list(entries_dir.rglob("*.md"))
 
 
 def parse_entry(path: Path) -> JournalEntry:
-    parts = path.stem
-
-    time = f"{parts[:2]}:{parts[2:4]}"
-
-    date = (
-        path.parent.parent.parent.name
-        + "-"
-        + path.parent.parent.name
-        + "-"
-        + path.parent.name
-    )
-
-    title = "Untitled"
-
-    for line in path.read_text().splitlines():
-        if line.startswith("# "):
-            title = line[2:]
-            break
+    # Read each file exactly once; everything else works from this text.
+    text = path.read_text()
+    stem = path.stem
+    day, month, year = path.parent, path.parent.parent, path.parent.parent.parent
 
     return JournalEntry(
         path=path,
-        date=date,
-        time=time,
-        title=title,
+        date=f"{year.name}-{month.name}-{day.name}",
+        time=f"{stem[:2]}:{stem[2:4]}",
+        title=get_title(text),
+        tags=get_tags(text),
+        text=text,
     )
 
 
 def get_entries(entries_dir: Path) -> list[JournalEntry]:
-    return [
-        parse_entry(path)
-        for path in find_entries(entries_dir)
-    ]
+    return [parse_entry(path) for path in find_entries(entries_dir)]
+
 
 def display_entries(entries: list[JournalEntry]) -> None:
     if not entries:
@@ -55,20 +38,6 @@ def display_entries(entries: list[JournalEntry]) -> None:
     print("=" * 15)
     print()
 
-
-
     for index, entry in enumerate(entries, start=1):
-
-        tags = get_tags(entry.path)
-
-        tag_text = ""
-        if tags:
-            tag_text = " [" + ", ".join(tags) +"]"
-
-        print(
-            f"{index:>2}. "
-            f"{entry.date} "
-            f"{entry.time}  "
-            f"{entry.title}"
-            f"{tag_text}"
-        )
+        tag_text = f" [{', '.join(entry.tags)}]" if entry.tags else ""
+        print(f"{index:>2}. {entry.date} {entry.time}  {entry.title}{tag_text}")

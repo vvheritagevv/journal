@@ -1,16 +1,7 @@
-from pathlib import Path
-
-
-def get_title(path: Path) -> str:
+def get_title(text: str) -> str:
     """Return the first Markdown H1 heading."""
-
-    with path.open() as file:
-        for line in file:
-            if line.startswith("# "):
-                title = line[2:].strip()
-
-                # Ignore default date headings
-                if title and not title[0].isdigit():
-                    return title
+    for line in text.splitlines():
+        if line.startswith("# "):
+            return line[2:].strip() or "Untitled"
 
     return "Untitled"

@@ -1,30 +1,56 @@
-from datetime import datetime 
+from datetime import datetime
+from importlib.resources.abc import Traversable
 from pathlib import Path
 
-def create_entry(base_path: Path, template_path: Path, title: str |None = None,) -> Path:
+CURSOR_MARKER = "<!-- cursor -->"
+
+
+def create_entry(
+    base_path: Path,
+    template_path: Path | Traversable,
+    title: str | None = None,
+) -> tuple[Path, int | None]:
+    """Create an entry from a template.
+
+    Returns the new file and the line number of the cursor marker
+    (if the template has one), so the editor can start there.
+    """
     now = datetime.now()
-    
-    entry_dir = (
-        base_path
-        / str(now.year)
-        / f"{now.month:02d}"
-        / f"{now.day:02d}"
 
-    )
-
+    entry_dir = base_path / str(now.year) / f"{now.month:02d}" / f"{now.day:02d}"
     entry_dir.mkdir(parents=True, exist_ok=True)
 
-    entry_file = entry_dir / f"{now.strftime('%H%M%S')}.md"
-
-
-    template = template_path.read_text()
-
-    content = template.format(
+    content = template_path.read_text().format(
         date=now.strftime("%Y-%m-%d"),
         time=now.strftime("%H:%M"),
-        title=title or "Title"
+        title=title or "Title",
     )
 
-    entry_file.write_text(content)
+    # Strip the cursor marker before writing, instead of rewriting the file later.
+    cursor_line = None
+    lines = content.splitlines(keepends=True)
+    for i, line in enumerate(lines):
+        if CURSOR_MARKER in line:
+            lines[i] = line.replace(CURSOR_MARKER, "")
+            cursor_line = i + 1
+            break
 
-    return entry_file
+    entry_file = _write_new(entry_dir, now.strftime("%H%M%S"), "".join(lines))
+
+    return entry_file, cursor_line
+
+
+def _write_new(entry_dir: Path, stem: str, content: str) -> Path:
+    """Write to HHMMSS.md, or HHMMSS-2.md, -3, ... if that name is taken.
+
+    Opening with mode "x" fails instead of overwriting an existing entry.
+    """
+    candidate, n = entry_dir / f"{stem}.md", 1
+    while True:
+        try:
+            with candidate.open("x") as f:
+                f.write(content)
+            return candidate
+        except FileExistsError:
+            n += 1
+            candidate = entry_dir / f"{stem}-{n}.md"

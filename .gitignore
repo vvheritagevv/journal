@@ -6,3 +6,4 @@ dist/
 build/
 output/
 entries/
+*.egg-info/
