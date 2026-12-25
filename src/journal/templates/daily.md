@@ -2,11 +2,11 @@
 date: {date}
 time: {time}
 tags:
-  -
+{tags}
 ---
 
 
-# {title} 
+# {title}
 
 ## Thoughts
 <!-- cursor -->

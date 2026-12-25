@@ -1,3 +1,4 @@
+from collections import Counter
 from pathlib import Path
 
 from journal.markdown import display_title
@@ -48,6 +49,20 @@ def filter_by_journal(entries: list[JournalEntry], journal: str | None) -> list[
         return entries
     name = JOURNAL_ALIASES.get(journal, journal)
     return [entry for entry in entries if entry.journal == name]
+
+
+def filter_by_tags(entries: list[JournalEntry], tags: list[str] | None) -> list[JournalEntry]:
+    """Keep entries that have every one of the given tags (case-insensitive)."""
+    if not tags:
+        return entries
+    wanted = {tag.lower() for tag in tags}
+    return [entry for entry in entries if wanted <= {tag.lower() for tag in entry.tags}]
+
+
+def tag_counts(entries: list[JournalEntry]) -> list[tuple[str, int]]:
+    """Every tag with the number of entries using it, most used first."""
+    counts = Counter(tag.lower() for entry in entries for tag in set(entry.tags))
+    return sorted(counts.items(), key=lambda item: (-item[1], item[0]))
 
 
 def display_entries(entries: list[JournalEntry], limit: int | None = None) -> None:

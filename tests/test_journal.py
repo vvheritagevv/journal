@@ -9,7 +9,9 @@ from journal.config import Config, ConfigError, get_template, init_config, load_
 
 TEMPLATE_FILE = get_template("daily")
 FREEWRITE_TEMPLATE_FILE = get_template("freewrite")
-from journal.entries import create_entry, find_today
+from journal.entries import create_entry, fill_template, find_today
+from journal import __version__
+from journal.listing import filter_by_tags, tag_counts
 from journal.listing import parse_entry
 from journal.markdown import display_title, get_snippet, get_title
 from journal.listing import filter_by_journal, format_entry
@@ -67,8 +69,41 @@ class ParsingTests(unittest.TestCase):
         self.assertEqual(display_title("# Job hunt\n\nhello there\n"), "Job hunt")
         self.assertEqual(display_title("# Freewriting\n\n"), "Freewriting")
 
+    def test_inline_tags(self):
+        self.assertEqual(get_tags("---\ntags: [work, 'self-care']\n---\n"), ["work", "self-care"])
+        self.assertEqual(get_tags("---\ntags: work, career\n---\n"), ["work", "career"])
+        self.assertEqual(get_tags("---\ntags: []\n---\n"), [])
+
+    def test_tags_only_read_from_front_matter(self):
+        text = "---\ndate: 2026-01-01\n---\n\ntags:\n  - not-a-tag\n"
+        self.assertEqual(get_tags(text), [])
+
+    def test_fill_template_leaves_other_braces_alone(self):
+        template = "# {title}\n```js\nconst x = {a: 1};\n```\n{unknown} {{escaped}}\n"
+        out = fill_template(template, {"date": "", "time": "", "title": "{date}", "tags": ""})
+        self.assertEqual(out, "# {date}\n```js\nconst x = {a: 1};\n```\n{unknown} {{escaped}}\n")
+
 
 class CliParsingTests(unittest.TestCase):
+    def test_version(self):
+        out = io.StringIO()
+        with redirect_stdout(out), self.assertRaises(SystemExit):
+            build_parser().parse_args(["--version"])
+        self.assertIn(__version__, out.getvalue())
+
+    def test_tag_options(self):
+        parser = build_parser()
+        self.assertEqual(parser.parse_args(["new", "-t", "work"]).tag, ["work"])
+        self.assertEqual(parser.parse_args(["today", "Hi", "-t", "a", "-t", "b"]).tag, ["a", "b"])
+        self.assertEqual(parser.parse_args(["list", "-t", "work"]).filter_tags, ["work"])
+        self.assertEqual(parser.parse_args(["search", "x", "--tag", "work"]).filter_tags, ["work"])
+
+    def test_open_query_and_search_terms(self):
+        parser = build_parser()
+        self.assertEqual(parser.parse_args(["open"]).query, [])
+        self.assertEqual(parser.parse_args(["open", "job", "hunt"]).query, ["job", "hunt"])
+        self.assertEqual(parser.parse_args(["search", "job hunt", "career"]).terms, ["job hunt", "career"])
+
     def test_fw_alias_topic_and_tags(self):
         args = build_parser().parse_args(["fw", "job hunt", "-t", "career", "-t", "anxiety"])
         self.assertEqual((args.topic, args.tag), ("job hunt", ["career", "anxiety"]))
@@ -157,6 +192,53 @@ class EntryTests(unittest.TestCase):
         self.assertEqual(filter_by_journal([daily, fw], "fw"), [fw])
         self.assertEqual(filter_by_journal([daily, fw], "freewrite"), [fw])
         self.assertEqual(filter_by_journal([daily, fw], None), [daily, fw])
+
+    def test_daily_template_takes_tags(self):
+        path, _ = create_entry(self.root, TEMPLATE_FILE, "Day", ["work"])
+        self.assertEqual(get_tags(path.read_text()), ["work"])
+
+    def test_tags_warning_when_template_has_no_placeholder(self):
+        template = self.root / "plain.md"
+        template.write_text("# {title}\n")
+        err = io.StringIO()
+        with mock.patch("sys.stderr", err):
+            create_entry(self.root / "out", template, "x", ["work"])
+        self.assertIn("{tags}", err.getvalue())
+
+    def test_search_ignores_front_matter_keys_and_requires_all_terms(self):
+        entry = parse_entry(self.write("daily/2026/01/02/093000.md",
+                                       "---\ndate: 2026-01-02\ntime: 09:30\ntags:\n  - career\n---\n\n# Job hunt\n\nHad an interview today\n"))
+        self.assertEqual(search_entries([entry], "time"), [])
+        self.assertEqual(search_entries([entry], "tags"), [])
+        self.assertEqual(search_entries([entry], "career"), [entry])      # tag value
+        self.assertEqual(search_entries([entry], "2026-01"), [entry])     # date value
+        self.assertEqual(search_entries([entry], ["job", "interview"]), [entry])
+        self.assertEqual(search_entries([entry], ["job", "nope"]), [])
+        self.assertEqual(search_entries([entry], "had an interview"), [entry])  # phrase
+
+    def test_tag_filter_and_counts(self):
+        a = parse_entry(self.write("daily/2026/01/02/010000.md", "---\ntags: [Work, career]\n---\n"))
+        b = parse_entry(self.write("daily/2026/01/02/020000.md", "---\ntags: [work]\n---\n"))
+        c = parse_entry(self.write("daily/2026/01/02/030000.md", "---\ntags:\n  -\n---\n"))
+        self.assertEqual(filter_by_tags([a, b, c], ["work"]), [a, b])
+        self.assertEqual(filter_by_tags([a, b, c], ["work", "CAREER"]), [a])
+        self.assertEqual(filter_by_tags([a, b, c], None), [a, b, c])
+        self.assertEqual(tag_counts([a, b, c]), [("work", 2), ("career", 1)])
+
+    def test_fzf_gets_initial_query(self):
+        a = parse_entry(self.write("daily/2026/01/02/010000.md"))
+        cancelled = subprocess.CompletedProcess([], 130, stdout="")
+        with mock.patch("journal.selection.shutil.which", return_value="/usr/bin/fzf"), \
+             mock.patch("journal.selection.subprocess.run", return_value=cancelled) as run:
+            selection.pick_entry([a], ["job", "hunt"])
+        self.assertIn("--query=job hunt", run.call_args.args[0])
+
+    def test_fallback_picker_filters_by_query(self):
+        a = parse_entry(self.write("daily/2026/01/02/010000.md", "# Alpha\n"))
+        b = parse_entry(self.write("daily/2026/01/02/020000.md", "# Beta\n"))
+        with mock.patch("journal.selection.shutil.which", return_value=None), \
+             mock.patch("builtins.input", return_value="1"), redirect_stdout(io.StringIO()):
+            self.assertIs(selection.pick_entry([a, b], ["beta"]), b)
 
     def test_find_today_returns_latest_or_none(self):
         now = datetime(2026, 1, 2, 12, 0, 0)

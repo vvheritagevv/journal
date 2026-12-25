@@ -1,8 +1,19 @@
+import re
+import sys
 from datetime import datetime
 from importlib.resources.abc import Traversable
 from pathlib import Path
 
 CURSOR_MARKER = "<!-- cursor -->"
+
+# Only these exact placeholders are replaced, so other braces in a template
+# (code blocks, LaTeX, ...) are left alone.
+PLACEHOLDER = re.compile(r"\{(date|time|title|tags)\}")
+
+
+def fill_template(template: str, values: dict[str, str]) -> str:
+    # One pass, so a title like "{date}" isn't itself substituted.
+    return PLACEHOLDER.sub(lambda match: values[match.group(1)], template)
 
 
 def create_entry(
@@ -21,12 +32,17 @@ def create_entry(
     entry_dir = base_path / str(now.year) / f"{now.month:02d}" / f"{now.day:02d}"
     entry_dir.mkdir(parents=True, exist_ok=True)
 
-    content = template_path.read_text().format(
-        date=now.strftime("%Y-%m-%d"),
-        time=now.strftime("%H:%M"),
-        title=title or "Title",
-        tags=format_tags(tags),
-    )
+    template = template_path.read_text()
+    if tags and "{tags}" not in template:
+        print(f"journal: template {template_path} has no {{tags}} placeholder; tags not added",
+              file=sys.stderr)
+
+    content = fill_template(template, {
+        "date": now.strftime("%Y-%m-%d"),
+        "time": now.strftime("%H:%M"),
+        "title": title or "Title",
+        "tags": format_tags(tags),
+    })
 
     # Strip the cursor marker before writing, instead of rewriting the file later.
     cursor_line = None

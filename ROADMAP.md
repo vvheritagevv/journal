@@ -16,7 +16,7 @@
 
 ## Ideas
 
-- [ ] Search improvements
+- [x] Search improvements
 - [ ] Multiple journals
-- [ ] Better tag management
+- [x] Better tag management
 - [ ] Backup helpers

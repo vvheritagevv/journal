@@ -1,3 +1,5 @@
+from journal.metadata import split_front_matter
+
 # Titles that templates fill in when none was given. Entries with these
 # titles are listed by their opening words instead.
 PLACEHOLDER_TITLES = {"", "Title", "Untitled", "Freewriting"}
@@ -19,16 +21,9 @@ def get_snippet(text: str, length: int = SNIPPET_LENGTH) -> str:
 
     Skips front matter, headings, HTML comments and empty checklist items.
     """
-    lines = text.splitlines()
+    _, body = split_front_matter(text)
 
-    # Skip YAML front matter.
-    if lines and lines[0].strip() == "---":
-        for i, line in enumerate(lines[1:], start=1):
-            if line.strip() == "---":
-                lines = lines[i + 1:]
-                break
-
-    for line in lines:
+    for line in body.splitlines():
         stripped = line.strip()
         if (
             not stripped

@@ -26,8 +26,10 @@ Journal Entries
   the cursor already where you start writing.
 - **Fuzzy picking with fzf.** `open` and `search` use [fzf](https://github.com/junegunn/fzf)
   with a live preview when it's installed, and fall back to a numbered list.
-- **Search** across the full text of every entry, including titles and tags.
-- **Tags** in YAML front matter, shown in listings.
+- **Search** across every entry's text, title, tags and date. Every word must
+  match, and quoted phrases match as a whole.
+- **Tags** in YAML front matter, shown in listings. `journal tags` lists them
+  with counts, and `--tag` filters `list`, `open` and `search`.
 - **Plain files** in a predictable layout: `~/Journals/<journal>/YYYY/MM/DD/HHMMSS.md`.
 - **Optional config file** for the journal location, editor, default template
   and list length.
@@ -43,6 +45,7 @@ cd journal
 python3 -m venv .venv
 . .venv/bin/activate
 make install          # same as: pip install -e .
+journal --version
 ```
 
 This installs the `journal` command into the virtual environment. To use it
@@ -56,32 +59,46 @@ highlighted preview inside it. Both are picked up automatically.
 
 | Command | What it does |
 |---|---|
-| `journal today [title]` | Open today's daily entry, or create it if there isn't one yet |
-| `journal new [title]` | Always create a new daily entry |
+| `journal today [title] [-t TAG ...]` | Open today's daily entry, or create it if there isn't one yet |
+| `journal new [title] [-t TAG ...]` | Always create a new daily entry |
 | `journal fw [topic] [-t TAG ...]` | Start a freewrite (`freewrite` is the long form) |
 | `journal list [-n N \| -a]` | List the newest entries (10 by default) |
-| `journal open` | Pick an entry and open it |
-| `journal search TERM` | Find entries containing TERM, pick one and open it |
+| `journal open [words]` | Pick an entry and open it, optionally starting with a query |
+| `journal search TERM ...` | Find entries containing every term, pick one and open it |
+| `journal tags` | List every tag with the number of entries using it |
 | `journal config [--init]` | Show the settings in effect, or create a starter config file |
 
-`list`, `open` and `search` also take a journal filter:
+On the creating commands, `-t TAG` adds a tag (repeat it for more). On `list`,
+`open` and `search` it filters instead:
 
+- `-t work` / `--tag work` shows only entries tagged `work`; repeat it to
+  require several tags
 - `-f` / `--freewrite` shows freewrite entries only
 - `--type daily` (or `--type freewrite`, `--type fw`, or any journal folder name)
+
+`journal tags` also accepts `-f` and `--type`.
 
 ### Examples
 
 ```sh
 journal today                          # the usual daily routine
-journal today "Planning the new year"  # title is only used if the entry is new
+journal today "Planning the new year" -t planning   # title and tags only used if the entry is new
 
 journal fw                             # just write
 journal fw "job hunt" -t career -t anxiety
 
 journal list -n 25                     # more history
 journal list -f                        # only freewrites
+journal list -t career                 # only entries tagged career
+journal tags                           # what tags have I used?
+
+journal open                           # pick from everything
+journal open job hunt                  # picker opens with "job hunt" typed in
 journal open --type daily              # pick from daily entries only
-journal search interview               # full-text search, case-insensitive
+
+journal search interview               # case-insensitive
+journal search "job hunt" offer        # the phrase "job hunt" AND the word offer
+journal search 2026-07 -t fitness      # July 2026 entries tagged fitness
 ```
 
 ### Picking an entry
@@ -90,7 +107,10 @@ With fzf installed, `open` and `search` show a fuzzy finder. Type to filter by
 date, journal, title or tags, use the arrow keys to move, Enter to open and Esc
 to cancel. The right-hand pane previews the entry.
 
-Without fzf you get a numbered list; type the number and press Enter.
+`journal open some words` starts the finder with those words already typed.
+
+Without fzf you get a numbered list; type the number and press Enter. Words
+given to `open` filter that list the same way `search` does.
 
 ## Entries
 
@@ -112,7 +132,8 @@ Started writing here…
 
 - The **title** is the first `# Heading`. If it's still a placeholder
   (`Title` or `Freewriting`), listings show the first line you wrote instead.
-- **Tags** go in the `tags:` list in the front matter, one `- tag` per line.
+- **Tags** go in the `tags:` list in the front matter, one `- tag` per line,
+  or inline as `tags: [work, career]`. Tag matching ignores case.
 - The **journal** is the top-level folder (`daily`, `freewrite`). Any other
   folder under the journal root with the same `YYYY/MM/DD/HHMMSS.md` layout is
   listed and searchable too.
@@ -144,8 +165,9 @@ Templates can use these placeholders:
 | `{tags}` | Tags from `-t`, as front-matter list items |
 | `<!-- cursor -->` | Removed; the editor opens with the cursor on this line |
 
-Because placeholders use `{braces}`, write any literal brace in a template as
-`{{` or `}}`.
+Only these exact placeholders are replaced, so other braces (code blocks, for
+example) are left as they are. If you pass `-t` to a template without a
+`{tags}` placeholder, journal warns that the tags weren't added.
 
 ## Configuration
 

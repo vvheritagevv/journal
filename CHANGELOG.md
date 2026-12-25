@@ -7,6 +7,8 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 ### Added
 
 - `journal today [title]` opens today's daily entry, or creates it if there
@@ -34,6 +36,17 @@ and this project uses [Semantic Versioning](https://semver.org/).
   editor opens with the cursor on the marker's line.
 - `EDITOR`/`VISUAL` values with arguments (e.g. `code -w`) are supported, and
   `$VISUAL` is preferred over `$EDITOR`.
+- `journal tags` lists every tag with the number of entries using it.
+- `-t`/`--tag` on `list`, `open` and `search` filters by tag (repeatable, all
+  must match, case-insensitive).
+- `new` and `today` accept `-t TAG` like `freewrite`. The daily template now
+  has a `{tags}` placeholder.
+- `journal open some words` starts fzf with that query (or filters the
+  numbered list without fzf).
+- `search` accepts several terms or quoted phrases; entries must contain all of
+  them.
+- Inline front-matter tags (`tags: [work, career]` or `tags: work, career`).
+- `journal --version`.
 - Unit test suite (`make test`) and `make install`.
 - README covering features, installation, usage, templates and configuration.
 
@@ -47,6 +60,11 @@ and this project uses [Semantic Versioning](https://semver.org/).
   found however it's installed.
 - The freewrite template is trimmed to front matter, title and cursor.
 - Each entry file is read once per command instead of three or four times.
+- Search no longer matches front-matter keys, so searching `time` or `tags` no
+  longer returns every entry. Dates and tag values are still searchable.
+- Tags are only read from the front matter, not from a `tags:` line in the
+  body.
+- The version number lives in `journal/__init__.py`.
 
 ### Fixed
 
@@ -57,6 +75,8 @@ and this project uses [Semantic Versioning](https://semver.org/).
 - Pressing Ctrl-D or Ctrl-C at the selection prompt crashed with a traceback.
 - Hidden folders such as `.git` inside the journal folder were scanned for
   entries.
+- Custom templates containing `{` or `}` (e.g. in code blocks) crashed entry
+  creation; only the known placeholders are replaced now.
 
 ### Removed
 
@@ -90,5 +110,6 @@ First working version.
 - Entries are organised as `YYYY/MM/DD/HHMMSS.md`.
 - Roadmap, changelog and BSD 2-Clause license.
 
-[Unreleased]: https://github.com/vvheritagevv/journal/compare/0725f66...HEAD
+[Unreleased]: https://github.com/vvheritagevv/journal/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/vvheritagevv/journal/compare/0725f66...v0.2.0
 [0.1.0]: https://github.com/vvheritagevv/journal/tree/0725f66

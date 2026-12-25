@@ -4,22 +4,33 @@ from pathlib import Path
 
 from journal.listing import display_entries, format_entry
 from journal.models import JournalEntry
+from journal.search import search_entries
 
 
-def pick_entry(entries: list[JournalEntry]) -> JournalEntry | None:
-    """Let the user choose an entry: fzf if installed, otherwise a numbered list."""
+def pick_entry(entries: list[JournalEntry], query: list[str] | None = None) -> JournalEntry | None:
+    """Let the user choose an entry: fzf if installed, otherwise a numbered list.
+
+    With fzf, the query is typed into the finder to start with; without it,
+    the query filters the list like `journal search`.
+    """
     if not entries:
         print("No journal entries found.")
         return None
 
     if shutil.which("fzf"):
-        return fzf_select(entries)
+        return fzf_select(entries, " ".join(query) if query else None)
+
+    if query:
+        entries = search_entries(entries, query)
+        if not entries:
+            print("No matches found.")
+            return None
 
     display_entries(entries)
     return select_entry(entries)
 
 
-def fzf_select(entries: list[JournalEntry]) -> JournalEntry | None:
+def fzf_select(entries: list[JournalEntry], query: str | None = None) -> JournalEntry | None:
     by_path = {str(entry.path): entry for entry in entries}
 
     # Each line is "<path>\t<display>"; fzf shows and matches only the display part,
@@ -31,8 +42,7 @@ def fzf_select(entries: list[JournalEntry]) -> JournalEntry | None:
     else:
         preview = "cat {1}"
 
-    result = subprocess.run(
-        [
+    command = [
             "fzf",
             "--delimiter=\t",
             "--with-nth=2..",
@@ -42,7 +52,12 @@ def fzf_select(entries: list[JournalEntry]) -> JournalEntry | None:
             "--prompt=journal> ",
             "--preview", preview,
             "--preview-window=right,60%,wrap",
-        ],
+    ]
+    if query:
+        command.append(f"--query={query}")
+
+    result = subprocess.run(
+        command,
         input=lines,
         stdout=subprocess.PIPE,
         text=True,
