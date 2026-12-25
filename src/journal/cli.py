@@ -1,12 +1,16 @@
 import argparse
+import sys
 from pathlib import Path
 
 from journal.config import (
-    FREEWRITE_TEMPLATE_FILE,
-    TEMPLATE_FILE,
+    CONFIG_FILE,
+    ConfigError,
+    get_config,
     get_entries_dir,
+    get_template,
+    init_config,
 )
-from journal.editor import open_editor
+from journal.editor import open_editor, resolve_editor
 from journal.entries import create_entry, find_today
 from journal.listing import display_entries, filter_by_journal
 from journal.models import JournalEntry
@@ -33,7 +37,7 @@ def _pick_and_open(entries: list[JournalEntry]) -> None:
 
 
 def new_entry(args) -> None:
-    _create_and_open("daily", TEMPLATE_FILE, args.title)
+    _create_and_open("daily", get_template(get_config().default_template), args.title)
 
 
 def today(args) -> None:
@@ -42,12 +46,12 @@ def today(args) -> None:
         print(f"Opening: {existing}")
         open_editor(existing)
     else:
-        _create_and_open("daily", TEMPLATE_FILE, args.title)
+        _create_and_open("daily", get_template(get_config().default_template), args.title)
 
 
 def freewrite(args) -> None:
     # Without a topic the title stays "Freewriting" and the list shows the opening words.
-    _create_and_open("freewrite", FREEWRITE_TEMPLATE_FILE, args.topic or "Freewriting", args.tag)
+    _create_and_open("freewrite", get_template("freewrite"), args.topic or "Freewriting", args.tag)
 
 
 def _load(args) -> list[JournalEntry]:
@@ -55,7 +59,8 @@ def _load(args) -> list[JournalEntry]:
 
 
 def list_entries(args) -> None:
-    display_entries(_load(args), limit=None if args.all else args.limit)
+    limit = args.limit if args.limit is not None else get_config().list_limit
+    display_entries(_load(args), limit=None if args.all else limit)
 
 
 def open_entry(args) -> None:
@@ -68,6 +73,26 @@ def search(args) -> None:
         print("No matches found.")
         return
     _pick_and_open(results)
+
+
+def show_config(args) -> None:
+    if args.init:
+        if init_config():
+            print(f"Created {CONFIG_FILE}")
+        else:
+            print(f"{CONFIG_FILE} already exists; not overwriting it.")
+        return
+
+    config = get_config()
+    status = "" if CONFIG_FILE.is_file() else "  (not found, using defaults)"
+    editor, editor_source = resolve_editor()
+
+    print(f"Config file: {CONFIG_FILE}{status}")
+    print()
+    print(f"journal_root     = {config.journal_root}")
+    print(f"editor           = {editor}  ({editor_source})")
+    print(f"default_template = {config.default_template}  ({get_template(config.default_template)})")
+    print(f"list_limit       = {config.list_limit}")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -93,7 +118,8 @@ def build_parser() -> argparse.ArgumentParser:
     today_parser.set_defaults(func=today)
 
     list_parser = subparsers.add_parser("list", parents=[type_filter], help="List journal entries")
-    list_parser.add_argument("-n", "--limit", type=int, default=10, help="Number of entries to show (default 10)")
+    list_parser.add_argument("-n", "--limit", type=int, default=None,
+                             help="Number of entries to show (default: list_limit from config, 10)")
     list_parser.add_argument("-a", "--all", action="store_true", help="Show all entries")
     list_parser.set_defaults(func=list_entries)
 
@@ -108,6 +134,10 @@ def build_parser() -> argparse.ArgumentParser:
     search_parser.add_argument("term", help="Search term")
     search_parser.set_defaults(func=search)
 
+    config_parser = subparsers.add_parser("config", help="Show settings, or create a config file")
+    config_parser.add_argument("--init", action="store_true", help="Write a commented starter config.toml")
+    config_parser.set_defaults(func=show_config)
+
     return parser
 
 
@@ -115,10 +145,15 @@ def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
 
-    if hasattr(args, "func"):
-        args.func(args)
-    else:
+    if not hasattr(args, "func"):
         parser.print_help()
+        return
+
+    try:
+        args.func(args)
+    except ConfigError as error:
+        print(f"journal: {error}", file=sys.stderr)
+        sys.exit(2)
 
 
 if __name__ == "__main__":

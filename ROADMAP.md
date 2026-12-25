@@ -3,7 +3,7 @@
 ## High Priority
 
 - [x] Add freewriting template
-- [ ] Add configurable default template
+- [x] Add configurable default template
 - [x] Limit journal list output to most recent 10 entries
 - [x] Add cursor placement support in templates
 
@@ -12,7 +12,7 @@
 - [ ] Add export to PDF
 - [ ] Add export to HTML
 - [ ] Add journal statistics
-- [ ] Add configurable journal location
+- [x] Add configurable journal location
 
 ## Ideas
 

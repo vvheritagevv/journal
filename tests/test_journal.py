@@ -4,7 +4,11 @@ from pathlib import Path
 from unittest import mock
 
 from journal import storage
-from journal.config import FREEWRITE_TEMPLATE_FILE, TEMPLATE_FILE
+from journal import config as config_mod
+from journal.config import Config, ConfigError, get_template, init_config, load_config, parse_config
+
+TEMPLATE_FILE = get_template("daily")
+FREEWRITE_TEMPLATE_FILE = get_template("freewrite")
 from journal.entries import create_entry, find_today
 from journal.listing import parse_entry
 from journal.markdown import display_title, get_snippet, get_title
@@ -123,8 +127,7 @@ class EntryTests(unittest.TestCase):
         self.write("freewrite/2026/01/01/070000.md")
         self.write("daily/2026/01/01/090000.md")
         self.write(".git/2026/01/01/100000.md")
-        with mock.patch.object(storage, "DEFAULT_JOURNAL_ROOT", self.root):
-            entries = storage.get_all_entries()
+        entries = storage.get_all_entries(self.root)
         self.assertEqual(
             [(e.date, e.time) for e in entries],
             [("2026-01-01", "09:00"), ("2026-01-01", "07:00"), ("2025-12-31", "08:00")],
@@ -192,6 +195,63 @@ class EntryTests(unittest.TestCase):
         with mock.patch("journal.selection.shutil.which", return_value=None), \
              mock.patch("builtins.input", return_value="1"), redirect_stdout(io.StringIO()):
             self.assertIs(selection.pick_entry([a]), a)
+
+
+class ConfigTests(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+        self.file = self.dir / "config.toml"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_missing_file_gives_defaults(self):
+        self.assertEqual(load_config(self.file), Config())
+
+    def test_values_are_read_and_expanded(self):
+        self.file.write_text('journal_root = "~/Notes"\neditor = "vim -n"\ndefault_template = "freewrite"\nlist_limit = 0\n')
+        config = load_config(self.file)
+        self.assertEqual(config.journal_root, Path.home() / "Notes")
+        self.assertEqual(config.editor, "vim -n")
+        self.assertEqual(config.default_template, "freewrite")
+        self.assertEqual(config.list_limit, 0)
+
+    def test_starter_file_is_valid_and_all_defaults(self):
+        self.assertTrue(init_config(self.file))
+        self.assertFalse(init_config(self.file))  # never overwrites
+        self.assertEqual(load_config(self.file), Config())
+
+    def test_bad_values_raise(self):
+        for bad in ({"list_limit": "10"}, {"list_limit": -1}, {"list_limit": True},
+                    {"journal_root": 5}, {"default_template": " "}):
+            with self.subTest(bad=bad), self.assertRaises(ConfigError):
+                parse_config(bad, self.file)
+
+    def test_invalid_toml_raises(self):
+        self.file.write_text("list_limit = = 3\n")
+        with self.assertRaises(ConfigError):
+            load_config(self.file)
+
+    def test_unknown_key_warns_but_loads(self):
+        err = io.StringIO()
+        with mock.patch("sys.stderr", err):
+            config = parse_config({"list_limt": 5}, self.file)
+        self.assertEqual(config, Config())
+        self.assertIn("list_limt", err.getvalue())
+
+    def test_template_lookup_user_dir_then_builtin_then_path(self):
+        user = self.dir / "templates"
+        user.mkdir()
+        (user / "daily.md").write_text("# custom\n")
+        with mock.patch.object(config_mod, "USER_TEMPLATES", user):
+            self.assertEqual(get_template("daily"), user / "daily.md")
+            self.assertTrue(get_template("freewrite.md").is_file())  # built-in
+            self.assertEqual(get_template(str(user / "daily.md")), user / "daily.md")
+            with self.assertRaises(ConfigError):
+                get_template("nope")
+            with self.assertRaises(ConfigError):
+                get_template(str(self.dir / "missing.md"))
 
 
 if __name__ == "__main__":
